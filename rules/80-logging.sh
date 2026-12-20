@@ -89,3 +89,39 @@ register_rule "HT-LNX-LOG-015" logging medium safe \
   chk_file_perm fix_file_perm \
   "Set /var/log/audit/audit.log to root:root mode 0600 or stricter."
 set_param "HT-LNX-LOG-015" "/var/log/audit/audit.log|600|root:root|0"
+
+register_rule "HT-LNX-LOG-016" logging low safe \
+  "auditd keeps at least 5 rotated log files" \
+  chk_kv fix_kv \
+  "Set num_logs = 5 in /etc/audit/auditd.conf."
+set_param "HT-LNX-LOG-016" "/etc/audit/auditd.conf|num_logs|ge|5|eq|1"
+
+register_rule "HT-LNX-LOG-017" logging medium safe \
+  "auditd takes action when disk space is critically low" \
+  chk_kv fix_kv \
+  "Set admin_space_left_action = halt in /etc/audit/auditd.conf."
+set_param "HT-LNX-LOG-017" "/etc/audit/auditd.conf|admin_space_left_action|in|halt,single,exec|eq|1"
+
+register_rule "HT-LNX-LOG-018" logging medium safe \
+  "auditd takes action when the disk is full" \
+  chk_kv fix_kv \
+  "Set disk_full_action = halt in /etc/audit/auditd.conf."
+set_param "HT-LNX-LOG-018" "/etc/audit/auditd.conf|disk_full_action|in|halt,single,exec|eq|1"
+
+register_rule "HT-LNX-LOG-019" logging medium safe \
+  "auditd takes action on disk errors" \
+  chk_kv fix_kv \
+  "Set disk_error_action = halt in /etc/audit/auditd.conf."
+set_param "HT-LNX-LOG-019" "/etc/audit/auditd.conf|disk_error_action|in|halt,single,exec|eq|1"
+
+register_rule "HT-LNX-LOG-020" logging medium safe \
+  "AIDE file integrity monitoring is installed" \
+  chk_pkg_installed fix_pkg_install \
+  "Install the aide package and initialise its database if needed."
+set_param "HT-LNX-LOG-020" "aide"
+
+register_rule "HT-LNX-LOG-021" logging medium safe \
+  "rsyslog is installed" \
+  chk_pkg_installed fix_pkg_install \
+  "Install the rsyslog package."
+set_param "HT-LNX-LOG-021" "rsyslog"

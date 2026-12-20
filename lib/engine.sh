@@ -30,6 +30,27 @@ rule_in_scope() {
   for p in "${EXCLUDED_RULES[@]}"; do
     rule_matches "$id" "$p" && return 1
   done
+  local sev="${R_SEV[$id]}" title="${R_TITLE[$id],,}" pat
+  if ((${#SELECTED_SEVERITIES[@]})); then
+    found=0
+    for p in "${SELECTED_SEVERITIES[@]}"; do
+      [[ "$sev" == "${p,,}" ]] && found=1
+    done
+    (( found )) || return 1
+  fi
+  for p in "${EXCLUDED_SEVERITIES[@]}"; do
+    [[ "$sev" == "${p,,}" ]] && return 1
+  done
+  if ((${#SELECTED_NAMES[@]})); then
+    found=0
+    for p in "${SELECTED_NAMES[@]}"; do
+      [[ "$title" == *"${p,,}"* ]] && found=1
+    done
+    (( found )) || return 1
+  fi
+  for p in "${EXCLUDED_NAMES[@]}"; do
+    [[ "$title" == *"${p,,}"* ]] && return 1
+  done
   return 0
 }
 
@@ -43,6 +64,9 @@ record_result() {
   RESULT_DETAIL+=("$detail")
   RESULT_RISK+=("${R_RISK[$id]}")
   RESULT_FIXDESC+=("${R_DESC[$id]}")
+  if declare -F log_result >/dev/null 2>&1; then
+    log_result "$id" "$status" "$detail"
+  fi
 }
 
 print_result() {
@@ -56,6 +80,9 @@ print_result() {
   printf '%s[%-7s]%s %s %-6s %s\n' "$color" "$status" "$C_RESET" "$id" "$sev" "$title"
   if [[ -n "$detail" && "$status" != "PASS" ]]; then
     printf '          %s%s%s\n' "$C_DIM" "$detail" "$C_RESET"
+  fi
+  if [[ "${RESULT_FIXDESC[$i]:-}" != "" && "$status" =~ ^(FAIL|PLAN|SKIPPED|ERROR)$ ]]; then
+    printf '          %sFix: %s%s\n' "$C_DIM" "${RESULT_FIXDESC[$i]}" "$C_RESET"
   fi
 }
 
@@ -187,6 +214,9 @@ run_engine() {
     if [[ "$DRY_RUN" == "1" ]]; then info "Dry-run: no changes will be made."; fi
   fi
   printf '\n'
+  if declare -F log_line >/dev/null 2>&1; then
+    log_line "INFO" "$HT_NAME v$HT_VERSION mode=$MODE profile=$PROFILE dry_run=$DRY_RUN selected=${#selected[@]} host=${HOST_NAME:-unknown} distro=${DISTRO_NAME:-unknown} scenario=${SCENARIO_FILE:--}"
+  fi
 
   for id in "${selected[@]}"; do
     if ! run_one_rule "$id"; then break; fi
@@ -199,8 +229,22 @@ run_engine() {
   report_console_summary
   write_reports
 
+  if declare -F log_line >/dev/null 2>&1; then
+    log_line "INFO" "Summary earned=$TOTAL_EARNED possible=$TOTAL_POSSIBLE percent=$TOTAL_PERCENT grade=$TOTAL_GRADE pass=$TOTAL_PASS fixed=$TOTAL_FIXED fail=$TOTAL_FAIL manual=$TOTAL_MANUAL skip=$TOTAL_SKIP error=$TOTAL_ERROR"
+  fi
   if (( TOTAL_POSSIBLE == 0 || TOTAL_EARNED == TOTAL_POSSIBLE )); then return 0; fi
   return 1
+}
+
+run_config_mode() {
+  printf '%s%s v%s - configuration inventory%s\n' "$C_BOLD" "$HT_NAME" "$HT_VERSION" "$C_RESET"
+  printf 'Host: %s | Distro: %s | Kernel: %s\n' "${HOST_NAME:-unknown}" "${DISTRO_NAME:-unknown}" "${KERNEL_VERSION:-unknown}"
+  log_line "INFO" "$HT_NAME v$HT_VERSION mode=config host=${HOST_NAME:-unknown} distro=${DISTRO_NAME:-unknown} scenario=${SCENARIO_FILE:--}"
+  collect_inventory
+  print_inventory
+  write_config_report
+  log_line "INFO" "Configuration inventory finished"
+  return 0
 }
 
 list_rules() {

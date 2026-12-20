@@ -18,6 +18,37 @@ TOTAL_PASS=0; TOTAL_FIXED=0; TOTAL_FAIL=0; TOTAL_PLAN=0; TOTAL_MANUAL=0; TOTAL_S
 
 # Inventory store
 INV_LISTENING=(); INV_SUDO=(); INV_SERVICES=(); INV_USERS=()
+INV_SERVER_PKGS=(); INV_CRON=()
+
+# Output files and logging
+REPORT_CSV=""
+HT_LOG_FILE=""
+
+log_line() {
+  local level="$1"; shift
+  [[ -n "${HT_LOG_FILE:-}" ]] || return 0
+  printf '%s [%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$level" "$*" >> "$HT_LOG_FILE" 2>/dev/null || true
+  return 0
+}
+
+log_init() {
+  local file
+  HT_LOG_FILE=""
+  [[ "${NO_LOG:-0}" == "1" ]] && return 0
+  file="${LOG_FILE:-${REPORT_DIR:-./hardeningtux-reports}/hardeningtux-${MODE:-audit}-${SNAPSHOT_ID:-manual}.log}"
+  if mkdir -p -- "$(dirname -- "$file")" 2>/dev/null && : >> "$file" 2>/dev/null; then
+    HT_LOG_FILE="$file"
+    log_line "INFO" "Log started"
+  else
+    warn "cannot create log file: $file"
+  fi
+  return 0
+}
+
+log_result() {
+  local id="$1" status="$2" detail="${3:-}"
+  log_line "RESULT" "$status $id [${R_SEV[$id]:-?}] ${R_CAT[$id]:-?}: ${R_TITLE[$id]:-}${detail:+ | $detail}"
+}
 
 category_label() {
   case "$1" in
@@ -190,28 +221,46 @@ html_escape() {
 
 # ---------- inventory ----------
 collect_inventory() {
-  local line
+  local line p f
   INV_LISTENING=(); INV_SUDO=(); INV_SERVICES=(); INV_USERS=()
+  INV_SERVER_PKGS=(); INV_CRON=()
   if have ss; then
     while IFS= read -r line; do
       [[ -n "$line" ]] && INV_LISTENING+=("$line")
-    done < <(ss -tulpnH 2>/dev/null | head -n 40)
+    done < <(ss -tulpnH 2>/dev/null | head -n 200)
   elif have netstat; then
     while IFS= read -r line; do
       [[ -n "$line" ]] && INV_LISTENING+=("$line")
-    done < <(netstat -tulpn 2>/dev/null | head -n 40)
+    done < <(netstat -tulpn 2>/dev/null | head -n 200)
   fi
   while IFS= read -r line; do
     [[ -n "$line" ]] && INV_SUDO+=("$line")
-  done < <(getent group sudo admin 2>/dev/null | cut -d: -f1,4)
+  done < <(getent group sudo admin wheel 2>/dev/null | cut -d: -f1,4)
   if systemd_available; then
     while IFS= read -r line; do
       [[ -n "$line" ]] && INV_SERVICES+=("$line")
-    done < <(systemctl list-unit-files --state=enabled --type=service --no-legend --no-pager 2>/dev/null | awk '{print $1}' | head -n 60)
+    done < <(systemctl list-unit-files --state=enabled --type=service --no-legend --no-pager 2>/dev/null | awk '{print $1}' | head -n 120)
   fi
   while IFS= read -r line; do
     [[ -n "$line" ]] && INV_USERS+=("$line")
   done < <(awk -F: '$3 >= 1000 && $3 < 60000 { print $1 " (uid " $3 ")" }' /etc/passwd 2>/dev/null)
+  for p in "${HT_REVIEW_PKGS[@]:-}"; do
+    [[ -n "$p" ]] || continue
+    if pkg_installed "$p"; then INV_SERVER_PKGS+=("$p"); fi
+  done
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && INV_CRON+=("$line")
+  done < <({
+    [[ -r /etc/crontab ]] && grep -Ev '^[[:space:]]*(#|$)' /etc/crontab 2>/dev/null | head -n 20
+    for f in /etc/cron.d/*; do
+      [[ -f "$f" ]] || continue
+      grep -Ev '^[[:space:]]*(#|$)' "$f" 2>/dev/null | head -n 10 | sed "s|^|$f: |"
+    done
+    for f in /var/spool/cron/crontabs/*; do
+      [[ -f "$f" ]] || continue
+      grep -Ev '^[[:space:]]*(#|$)' "$f" 2>/dev/null | head -n 10 | sed "s|^|$f: |"
+    done
+  } | head -n 80)
 }
 
 # ---------- JSON report ----------
@@ -232,6 +281,21 @@ report_write_json() {
       printf '  "snapshot": %s,\n' "$(json_str "$SNAPSHOT_ID")"
     else
       printf '  "snapshot": null,\n'
+    fi
+    if [[ -n "${SCENARIO_FILE:-}" ]]; then
+      printf '  "scenario": %s,\n' "$(json_str "$SCENARIO_FILE")"
+    else
+      printf '  "scenario": null,\n'
+    fi
+    if [[ -n "${HT_LOG_FILE:-}" ]]; then
+      printf '  "log_file": %s,\n' "$(json_str "$HT_LOG_FILE")"
+    else
+      printf '  "log_file": null,\n'
+    fi
+    if [[ -n "${REPORT_CSV:-}" ]]; then
+      printf '  "csv_file": %s,\n' "$(json_str "$REPORT_CSV")"
+    else
+      printf '  "csv_file": null,\n'
     fi
     printf '  "score": {"earned": %d, "possible": %d, "percent": %s, "grade": %s},\n' \
       "$TOTAL_EARNED" "$TOTAL_POSSIBLE" "$(json_pct "$TOTAL_EARNED" "$TOTAL_POSSIBLE")" "$(json_str "$TOTAL_GRADE")"
@@ -294,6 +358,22 @@ report_write_json() {
       first=0
       printf '%s' "$(json_str "$line")"
     done
+    printf '],\n'
+    printf '    "server_packages": ['
+    first=1
+    for line in "${INV_SERVER_PKGS[@]}"; do
+      (( first )) || printf ', '
+      first=0
+      printf '%s' "$(json_str "$line")"
+    done
+    printf '],\n'
+    printf '    "cron_jobs": ['
+    first=1
+    for line in "${INV_CRON[@]}"; do
+      (( first )) || printf ', '
+      first=0
+      printf '%s' "$(json_str "$line")"
+    done
     printf ']\n'
     printf '  }\n'
     printf '}\n'
@@ -302,7 +382,7 @@ report_write_json() {
 
 # ---------- HTML report ----------
 report_write_html() {
-  local file="$1" i cat pct pct_txt grade cat_rows="" result_rows="" inv_listening="" inv_sudo="" inv_services="" inv_users=""
+  local file="$1" i cat pct pct_txt grade cat_rows="" result_rows="" inv_listening="" inv_sudo="" inv_services="" inv_users="" inv_server_pkgs="" inv_cron=""
   local badge_class line
 
   for cat in "${CAT_ORDER[@]}"; do
@@ -313,13 +393,15 @@ report_write_html() {
 
   for i in "${!RESULT_IDS[@]}"; do
     badge_class="status-${RESULT_STATUS[$i]}"
-    result_rows+="<tr><td class=\"mono\">$(html_escape "${RESULT_IDS[$i]}")</td><td>$(html_escape "$(category_label "${RESULT_CAT[$i]}")")</td><td>$(html_escape "${RESULT_SEV[$i]}")</td><td>$(html_escape "${RESULT_TITLE[$i]}")</td><td><span class=\"badge ${badge_class}\">$(html_escape "${RESULT_STATUS[$i]}")</span></td><td>$(html_escape "${RESULT_DETAIL[$i]}")</td></tr>"$'\n'
+    result_rows+="<tr><td class=\"mono\">$(html_escape "${RESULT_IDS[$i]}")</td><td>$(html_escape "$(category_label "${RESULT_CAT[$i]}")")</td><td>$(html_escape "${RESULT_SEV[$i]}")</td><td>$(html_escape "${RESULT_TITLE[$i]}")</td><td><span class=\"badge ${badge_class}\">$(html_escape "${RESULT_STATUS[$i]}")</span></td><td>$(html_escape "${RESULT_FIXDESC[$i]}")</td><td>$(html_escape "${RESULT_DETAIL[$i]}")</td></tr>"$'\n'
   done
 
   for line in "${INV_LISTENING[@]}"; do inv_listening+="<li>$(html_escape "$line")</li>"$'\n'; done
   for line in "${INV_SUDO[@]}"; do inv_sudo+="<li>$(html_escape "$line")</li>"$'\n'; done
   for line in "${INV_SERVICES[@]}"; do inv_services+="<li>$(html_escape "$line")</li>"$'\n'; done
   for line in "${INV_USERS[@]}"; do inv_users+="<li>$(html_escape "$line")</li>"$'\n'; done
+  for line in "${INV_SERVER_PKGS[@]}"; do inv_server_pkgs+="<li>$(html_escape "$line")</li>"$'\n'; done
+  for line in "${INV_CRON[@]}"; do inv_cron+="<li>$(html_escape "$line")</li>"$'\n'; done
 
   if [[ -n "$TOTAL_PERCENT" ]]; then pct_txt="${TOTAL_PERCENT}%"; else pct_txt="n/a"; fi
   grade="$TOTAL_GRADE"
@@ -388,7 +470,7 @@ ${cat_rows}</tbody>
 </table>
 <h2>Findings</h2>
 <table>
-<thead><tr><th>ID</th><th>Category</th><th>Severity</th><th>Title</th><th>Status</th><th>Detail</th></tr></thead>
+<thead><tr><th>ID</th><th>Category</th><th>Severity</th><th>Title</th><th>Status</th><th>Fix</th><th>Detail</th></tr></thead>
 <tbody>
 ${result_rows}</tbody>
 </table>
@@ -398,12 +480,136 @@ ${result_rows}</tbody>
   <div class="box"><h3>sudo / admin groups</h3><ul>${inv_sudo:-<li>none reported</li>}</ul></div>
   <div class="box"><h3>Enabled services</h3><ul>${inv_services:-<li>none reported</li>}</ul></div>
   <div class="box"><h3>Human users</h3><ul>${inv_users:-<li>none reported</li>}</ul></div>
+  <div class="box"><h3>Server packages</h3><ul>${inv_server_pkgs:-<li>none reported</li>}</ul></div>
+  <div class="box"><h3>Cron jobs</h3><ul>${inv_cron:-<li>none reported</li>}</ul></div>
 </div>
 <footer>Generated by $(html_escape "$HT_NAME") v$(html_escape "$HT_VERSION"). Scores are weighted: high=5, medium=3, low=1. Skipped checks are not counted.</footer>
 </body>
 </html>
 EOF
   } > "$file"
+}
+
+csv_escape() {
+  local s="${1:-}"
+  s="${s//\"/\"\"}"
+  printf '"%s"' "$s"
+}
+
+report_write_csv() {
+  local file="$1" i
+  {
+    printf 'ID,Category,Name,Severity,Risk,Status,Detail,Fix\n'
+    for i in "${!RESULT_IDS[@]}"; do
+      printf '%s,%s,%s,%s,%s,%s,%s,%s\n' \
+        "$(csv_escape "${RESULT_IDS[$i]}")" \
+        "$(csv_escape "${RESULT_CAT[$i]}")" \
+        "$(csv_escape "${RESULT_TITLE[$i]}")" \
+        "$(csv_escape "${RESULT_SEV[$i]}")" \
+        "$(csv_escape "${RESULT_RISK[$i]}")" \
+        "$(csv_escape "${RESULT_STATUS[$i]}")" \
+        "$(csv_escape "${RESULT_DETAIL[$i]}")" \
+        "$(csv_escape "${RESULT_FIXDESC[$i]}")"
+    done
+  } > "$file"
+}
+
+print_inventory() {
+  local line
+  printf '\n%sInventory%s\n' "$C_BOLD" "$C_RESET"
+  printf '\nListening sockets:\n'
+  if ((${#INV_LISTENING[@]})); then
+    for line in "${INV_LISTENING[@]}"; do printf '  %s\n' "$line"; done
+  else
+    printf '  (none reported)\n'
+  fi
+  printf '\nsudo / admin / wheel groups:\n'
+  if ((${#INV_SUDO[@]})); then
+    for line in "${INV_SUDO[@]}"; do printf '  %s\n' "$line"; done
+  else
+    printf '  (none reported)\n'
+  fi
+  printf '\nEnabled services:\n'
+  if ((${#INV_SERVICES[@]})); then
+    for line in "${INV_SERVICES[@]}"; do printf '  %s\n' "$line"; done
+  else
+    printf '  (none reported)\n'
+  fi
+  printf '\nHuman users:\n'
+  if ((${#INV_USERS[@]})); then
+    for line in "${INV_USERS[@]}"; do printf '  %s\n' "$line"; done
+  else
+    printf '  (none reported)\n'
+  fi
+  printf '\nServer packages:\n'
+  if ((${#INV_SERVER_PKGS[@]})); then
+    for line in "${INV_SERVER_PKGS[@]}"; do printf '  %s\n' "$line"; done
+  else
+    printf '  (none reported)\n'
+  fi
+  printf '\nCron jobs:\n'
+  if ((${#INV_CRON[@]})); then
+    for line in "${INV_CRON[@]}"; do printf '  %s\n' "$line"; done
+  else
+    printf '  (none reported)\n'
+  fi
+  return 0
+}
+
+write_inventory_json() {
+  local file="$1" first line
+  {
+    printf '{\n'
+    printf '  "tool": %s,\n' "$(json_str "$HT_NAME")"
+    printf '  "version": %s,\n' "$(json_str "$HT_VERSION")"
+    printf '  "generated_at": %s,\n' "$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+    printf '  "hostname": %s,\n' "$(json_str "${HOST_NAME:-unknown}")"
+    printf '  "distro": %s,\n' "$(json_str "${DISTRO_NAME:-unknown}")"
+    printf '  "kernel": %s,\n' "$(json_str "${KERNEL_VERSION:-unknown}")"
+    printf '  "inventory": {\n'
+    printf '    "listening": ['
+    first=1
+    for line in "${INV_LISTENING[@]}"; do (( first )) || printf ', '; first=0; printf '%s' "$(json_str "$line")"; done
+    printf '],\n'
+    printf '    "sudo_groups": ['
+    first=1
+    for line in "${INV_SUDO[@]}"; do (( first )) || printf ', '; first=0; printf '%s' "$(json_str "$line")"; done
+    printf '],\n'
+    printf '    "enabled_services": ['
+    first=1
+    for line in "${INV_SERVICES[@]}"; do (( first )) || printf ', '; first=0; printf '%s' "$(json_str "$line")"; done
+    printf '],\n'
+    printf '    "human_users": ['
+    first=1
+    for line in "${INV_USERS[@]}"; do (( first )) || printf ', '; first=0; printf '%s' "$(json_str "$line")"; done
+    printf '],\n'
+    printf '    "server_packages": ['
+    first=1
+    for line in "${INV_SERVER_PKGS[@]}"; do (( first )) || printf ', '; first=0; printf '%s' "$(json_str "$line")"; done
+    printf '],\n'
+    printf '    "cron_jobs": ['
+    first=1
+    for line in "${INV_CRON[@]}"; do (( first )) || printf ', '; first=0; printf '%s' "$(json_str "$line")"; done
+    printf ']\n'
+    printf '  }\n'
+    printf '}\n'
+  } > "$file"
+}
+
+write_config_report() {
+  local dir="${REPORT_DIR:-./hardeningtux-reports}" file
+  if ! mkdir -p -- "$dir"; then
+    warn "cannot create report directory: $dir"
+    return 1
+  fi
+  file="$dir/hardeningtux-config-${SNAPSHOT_ID}.json"
+  if write_inventory_json "$file"; then
+    printf '\nConfig report: %s\n' "$file"
+  else
+    warn "cannot write configuration report: $file"
+  fi
+  if [[ -n "${HT_LOG_FILE:-}" ]]; then printf 'Log: %s\n' "$HT_LOG_FILE"; fi
+  return 0
 }
 
 write_reports() {
@@ -416,9 +622,12 @@ write_reports() {
   local base="hardeningtux-${MODE}-${SNAPSHOT_ID}"
   REPORT_JSON="$dir/$base.json"
   REPORT_HTML="$dir/$base.html"
+  REPORT_CSV="$dir/$base.csv"
   if ! report_write_json "$REPORT_JSON"; then warn "cannot write JSON report: $REPORT_JSON"; fi
   if ! report_write_html "$REPORT_HTML"; then warn "cannot write HTML report: $REPORT_HTML"; fi
-  printf '\nReports: %s\n         %s\n' "$REPORT_JSON" "$REPORT_HTML"
+  if ! report_write_csv "$REPORT_CSV"; then warn "cannot write CSV report: $REPORT_CSV"; fi
+  printf '\nReports: %s\n         %s\n         %s\n' "$REPORT_JSON" "$REPORT_HTML" "$REPORT_CSV"
+  if [[ -n "${HT_LOG_FILE:-}" ]]; then printf 'Log: %s\n' "$HT_LOG_FILE"; fi
   if [[ "${SNAPSHOT_SAVED:-0}" == "1" ]]; then
     printf 'Backup snapshot: %s\nRollback with: %s --rollback %s --yes\n' \
       "$BACKUP_SNAPSHOT_DIR" "$0" "$SNAPSHOT_ID"

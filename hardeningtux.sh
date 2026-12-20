@@ -10,6 +10,12 @@ source "$SCRIPT_DIR/lib/core.sh"
 source "$SCRIPT_DIR/lib/report.sh"
 # shellcheck source=lib/rules.sh
 source "$SCRIPT_DIR/lib/rules.sh"
+# shellcheck source=lib/scenario.sh
+source "$SCRIPT_DIR/lib/scenario.sh"
+# shellcheck source=lib/checks-extra.sh
+source "$SCRIPT_DIR/lib/checks-extra.sh"
+# shellcheck source=lib/findinglist.sh
+source "$SCRIPT_DIR/lib/findinglist.sh"
 # shellcheck source=lib/engine.sh
 source "$SCRIPT_DIR/lib/engine.sh"
 # shellcheck source=lib/cli.sh

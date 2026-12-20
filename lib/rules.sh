@@ -3,7 +3,7 @@
 # shellcheck shell=bash
 
 declare -a RULE_ORDER=()
-declare -A R_CAT=() R_SEV=() R_RISK=() R_TITLE=() R_CHECK=() R_FIX=() R_DESC=() R_PARAM=()
+declare -A R_CAT=() R_SEV=() R_RISK=() R_TITLE=() R_CHECK=() R_FIX=() R_DESC=() R_PARAM=() R_METHOD=()
 
 # register_rule ID CATEGORY SEVERITY RISK TITLE CHECK_FN [FIX_FN|-] [DESCRIPTION]
 register_rule() {
@@ -18,6 +18,7 @@ register_rule() {
   R_RISK[$id]="$risk"
   R_TITLE[$id]="$title"
   R_CHECK[$id]="$check"
+  R_METHOD[$id]="$check"
   R_FIX[$id]="$fix"
   R_DESC[$id]="$desc"
   return 0
@@ -210,6 +211,7 @@ chk_pkg_absent() {
   local id="$1" pkgs=() p present=()
   read -r -a pkgs <<< "${R_PARAM[$id]:-}"
   for p in "${pkgs[@]}"; do
+    pkg_is_required "$p" && continue
     pkg_installed "$p" && present+=("$p")
   done
   if ((${#present[@]} == 0)); then return 0; fi
@@ -221,6 +223,7 @@ fix_pkg_absent() {
   local id="$1" pkgs=() p present=()
   read -r -a pkgs <<< "${R_PARAM[$id]:-}"
   for p in "${pkgs[@]}"; do
+    pkg_is_required "$p" && continue
     pkg_installed "$p" && present+=("$p")
   done
   ((${#present[@]})) || return 0
@@ -228,7 +231,10 @@ fix_pkg_absent() {
     if ! pkg_purge "$p"; then return 1; fi
   done
   present=()
-  for p in "${pkgs[@]}"; do pkg_installed "$p" && present+=("$p"); done
+  for p in "${pkgs[@]}"; do
+    pkg_is_required "$p" && continue
+    pkg_installed "$p" && present+=("$p")
+  done
   if ((${#present[@]})); then echo "still installed: ${present[*]}"; return 1; fi
   return 0
 }
@@ -312,6 +318,7 @@ chk_services_disabled() {
   read -r -a units <<< "${R_PARAM[$id]:-}"
   if ! systemd_available; then echo "systemd is not running"; return 2; fi
   for unit in "${units[@]}"; do
+    service_is_required "$unit" && continue
     unit_exists "$unit" || continue
     active="no"
     svc_active "$unit" && active="yes"
@@ -330,6 +337,7 @@ fix_services_disabled() {
   read -r -a units <<< "${R_PARAM[$id]:-}"
   if ! systemd_available; then echo "systemd is not running"; return 1; fi
   for unit in "${units[@]}"; do
+    service_is_required "$unit" && continue
     unit_exists "$unit" || continue
     systemctl stop "$unit" >/dev/null 2>&1 || true
     systemctl disable "$unit" >/dev/null 2>&1 || true
@@ -385,6 +393,19 @@ chk_sshd() {
       local lo="${val%%,*}" hi="${val#*,}"
       if [[ "$lowcur" =~ ^[0-9]+$ && "$lo" =~ ^[0-9]+$ && "$hi" =~ ^[0-9]+$ ]] && (( 10#$lowcur >= 10#$lo && 10#$lowcur <= 10#$hi )); then return 0; fi
       ;;
+    subset)
+      local allowed="${val,,}" item bad=()
+      local -a items=()
+      IFS=',' read -r -a items <<< "$lowcur"
+      for item in "${items[@]}"; do
+        item="$(trim "$item")"
+        [[ -z "$item" ]] && continue
+        [[ ",$allowed," == *",$item,"* ]] || bad+=("$item")
+      done
+      if ((${#bad[@]} == 0)); then return 0; fi
+      echo "sshd $opt has weak or unexpected values: ${bad[*]}"
+      return 1
+      ;;
   esac
   echo "sshd $opt is '$cur' (expected $op $val)"
   return 1
@@ -392,11 +413,12 @@ chk_sshd() {
 
 fix_sshd() {
   local id="$1" opt op val desired main=/etc/ssh/sshd_config dropin_dir=/etc/ssh/sshd_config.d dropin
-  dropin="$dropin_dir/99-hardeningtux.conf"
+  dropin="$dropin_dir/00-hardeningtux.conf"
   IFS='|' read -r opt op val <<< "${R_PARAM[$id]:-}"
   case "$op" in
     in)      desired="${val%%,*}" ;;
     between) desired="${val#*,}" ;;
+    subset)  desired="$val" ;;
     *)       desired="$val" ;;
   esac
   if [[ ! -f "$main" ]]; then echo "$main not found"; return 1; fi
@@ -1197,11 +1219,23 @@ audit_rules_baseline() {
   for f in /etc/ssh/sshd_config /etc/ssh/sshd_config.d; do
     [[ -e "$f" ]] && printf '%s\n' "-w $f -p wa -k sshd"
   done
-  for f in /etc/crontab /etc/cron.d /var/spool/cron; do
+  for f in /etc/crontab /etc/cron.d /var/spool/cron /etc/anacrontab; do
     [[ -e "$f" ]] && printf '%s\n' "-w $f -p wa -k cron"
   done
-  for f in /var/log/auth.log /var/log/sudo.log; do
+  for f in /etc/pam.d /etc/security /etc/security/faillock.conf; do
+    [[ -e "$f" ]] && printf '%s\n' "-w $f -p wa -k pam"
+  done
+  for f in /etc/modprobe.d /etc/ld.so.conf /etc/ld.so.conf.d; do
+    [[ -e "$f" ]] && printf '%s\n' "-w $f -p wa -k modules"
+  done
+  for f in /var/log/auth.log /var/log/sudo.log /var/log/faillock; do
     [[ -e "$f" ]] && printf '%s\n' "-w $f -p wa -k auth"
+  done
+  for f in /var/log/wtmp /var/log/btmp /var/log/lastlog /var/run/utmp; do
+    [[ -e "$f" ]] && printf '%s\n' "-w $f -p wa -k session"
+  done
+  for f in /var/log/tallylog /var/log/faillock; do
+    [[ -e "$f" ]] && printf '%s\n' "-w $f -p wa -k logins"
   done
   if [[ "$arch" == "x86_64" ]]; then
     printf '%s\n' "-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change"
@@ -1211,6 +1245,7 @@ audit_rules_baseline() {
     printf '%s\n' "-a always,exit -F arch=b64 -S chmod,fchmod,fchmodat -F auid>=1000 -F auid!=4294967295 -k perm_mod"
     printf '%s\n' "-a always,exit -F arch=b64 -S chown,fchown,lchown,fchownat,setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr -F auid>=1000 -F auid!=4294967295 -k perm_mod"
     printf '%s\n' "-a always,exit -F arch=b64 -S unlink,unlinkat,rename,renameat -F auid>=1000 -F auid!=4294967295 -k delete"
+    printf '%s\n' "-a always,exit -F arch=b64 -S execve -F auid>=1000 -F auid!=4294967295 -k exec"
     printf '%s\n' "-a always,exit -F arch=b32 -S adjtimex,settimeofday,clock_settime -k time-change"
     printf '%s\n' "-a always,exit -F arch=b32 -S sethostname,setdomainname -k system-locale"
     printf '%s\n' "-a always,exit -F arch=b32 -S unlink,unlinkat,rename,renameat -F auid>=1000 -F auid!=4294967295 -k delete"
@@ -1222,6 +1257,7 @@ audit_rules_baseline() {
     printf '%s\n' "-a always,exit -F arch=b64 -S chmod,fchmod,fchmodat -F auid>=1000 -F auid!=4294967295 -k perm_mod"
     printf '%s\n' "-a always,exit -F arch=b64 -S chown,fchown,lchown,fchownat,setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr -F auid>=1000 -F auid!=4294967295 -k perm_mod"
     printf '%s\n' "-a always,exit -F arch=b64 -S unlink,unlinkat,rename,renameat -F auid>=1000 -F auid!=4294967295 -k delete"
+    printf '%s\n' "-a always,exit -F arch=b64 -S execve -F auid>=1000 -F auid!=4294967295 -k exec"
   fi
   return 0
 }
@@ -1229,7 +1265,7 @@ audit_rules_baseline() {
 chk_audit_rules() {
   local file=/etc/audit/rules.d/99-hardeningtux.rules k missing=()
   if [[ ! -f "$file" ]]; then echo "missing audit rules file: $file"; return 1; fi
-  for k in identity scope time-change access perm_mod delete; do
+  for k in identity scope sshd cron pam modules session logins time-change system-locale access perm_mod delete exec; do
     grep -q -- "-k $k" "$file" || missing+=("$k")
   done
   if ((${#missing[@]})); then echo "audit rules file lacks keys: ${missing[*]}"; return 1; fi

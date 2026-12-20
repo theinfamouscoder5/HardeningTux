@@ -2,7 +2,7 @@
 # core.sh - shared helpers for HardeningTux
 # shellcheck shell=bash
 
-HT_VERSION="1.0.0"
+HT_VERSION="2.0.0"
 HT_NAME="HardeningTux"
 
 # ---------- colors ----------
@@ -31,6 +31,19 @@ debug() {
 
 # ---------- generic helpers ----------
 have() { command -v "$1" >/dev/null 2>&1; }
+
+list_contains() {
+  local needle="$1"; shift
+  local item
+  for item in "$@"; do
+    [[ "$item" == "$needle" ]] && return 0
+  done
+  return 1
+}
+
+human_users() {
+  awk -F: '$3 >= 1000 && $3 < 60000 && $1 != "nobody" { print $1 }' /etc/passwd 2>/dev/null
+}
 
 trim() {
   local s="${1:-}"

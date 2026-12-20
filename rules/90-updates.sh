@@ -12,3 +12,8 @@ register_rule "HT-LNX-UPD-002" updates medium safe \
   "Automatic security updates are enabled" \
   chk_apt_periodic fix_apt_periodic \
   "Write /etc/apt/apt.conf.d/20auto-upgrades with periodic update and unattended upgrade enabled."
+
+register_rule "HT-LNX-UPD-003" updates high risky \
+  "No package updates are pending" \
+  chk_pending_updates fix_pending_updates \
+  "Run apt-get update and apt-get full-upgrade (non-interactive, keeps local config files)."

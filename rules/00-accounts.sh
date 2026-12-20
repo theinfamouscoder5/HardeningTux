@@ -83,3 +83,49 @@ register_rule "HT-LNX-ACCT-015" accounts medium safe \
   "sudo uses a pseudo-terminal (use_pty)" \
   chk_sudo_use_pty fix_sudo_use_pty \
   "Add 'Defaults use_pty' to sudoers."
+
+register_rule "HT-LNX-ACCT-016" accounts medium safe \
+  "Human accounts have a maximum password age (scenario limit)" \
+  chk_human_password_aging fix_human_password_aging \
+  "Run chage -M <PASSWORD_MAX_DAYS> for each human account that exceeds the limit."
+
+register_rule "HT-LNX-ACCT-017" accounts high safe \
+  "No unauthorized human user accounts (scenario)" \
+  chk_scenario_users fix_scenario_users \
+  "Remove each account that is not in AUTHORIZED_USERS with deluser --remove-home."
+
+register_rule "HT-LNX-ACCT-018" accounts high safe \
+  "Only authorized administrators are in sudo/admin/wheel (scenario)" \
+  chk_scenario_admins fix_scenario_admins \
+  "Remove users that are not in AUTHORIZED_ADMINS from sudo, admin and wheel groups."
+
+register_rule "HT-LNX-ACCT-019" accounts medium safe \
+  "Required groups and members exist (scenario)" \
+  chk_scenario_groups fix_scenario_groups \
+  "Create each REQUIRED_GROUPS group and add its listed members."
+
+register_rule "HT-LNX-ACCT-020" accounts high safe \
+  "No legacy '+' entries in passwd, shadow, group or gshadow" \
+  chk_no_plus_entries fix_no_plus_entries \
+  "Back up the account database and remove lines that start with '+' (NIS/compat entries)."
+
+register_rule "HT-LNX-ACCT-021" accounts low safe \
+  "Human accounts have unique UIDs" \
+  chk_duplicate_uids - \
+  "Review the accounts that share a UID and give each person a separate UID."
+
+register_rule "HT-LNX-ACCT-022" accounts medium safe \
+  "No accounts use MD5 or DES password hashes" \
+  chk_weak_hashes - \
+  "Change the password of each listed account so it is rehashed with yescrypt or SHA512."
+
+register_rule "HT-LNX-ACCT-023" accounts medium safe \
+  "Root home directory is 700 or stricter (root:root)" \
+  chk_file_perm fix_file_perm \
+  "Set /root ownership to root:root and mode to 0700 or stricter."
+set_param "HT-LNX-ACCT-023" "/root|700|root:root|1"
+
+register_rule "HT-LNX-ACCT-024" accounts medium safe \
+  "Home dotfiles are owned by the user and not group/world writable" \
+  chk_home_dotfiles fix_home_dotfiles \
+  "Fix ownership and remove group/world write permission on shell dotfiles."

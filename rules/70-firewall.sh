@@ -17,3 +17,8 @@ register_rule "HT-LNX-FW-003" firewall high safe \
   "UFW default policy denies incoming and routed traffic" \
   chk_ufw_defaults fix_ufw_defaults \
   "Set ufw defaults: deny incoming, allow outgoing, deny routed."
+
+register_rule "HT-LNX-FW-004" firewall medium safe \
+  "UFW firewall logging is enabled" \
+  chk_ufw_logging fix_ufw_logging \
+  "Enable firewall logging with ufw logging on."

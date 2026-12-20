@@ -70,3 +70,27 @@ register_rule "HT-LNX-KERN-012" kernel medium safe \
   "AppArmor is enabled in the kernel" \
   chk_apparmor fix_apparmor \
   "Install and enable AppArmor if the kernel supports it."
+
+register_rule "HT-LNX-KERN-013" kernel medium safe \
+  "Protected FIFOs are enabled" \
+  chk_sysctl fix_sysctl \
+  "Set fs.protected_fifos = 2."
+set_param "HT-LNX-KERN-013" "fs.protected_fifos|eq|2"
+
+register_rule "HT-LNX-KERN-014" kernel medium safe \
+  "Protected regular files are enabled" \
+  chk_sysctl fix_sysctl \
+  "Set fs.protected_regular = 2."
+set_param "HT-LNX-KERN-014" "fs.protected_regular|eq|2"
+
+register_rule "HT-LNX-KERN-015" kernel medium safe \
+  "Loading a new kernel at runtime is disabled (kexec)" \
+  chk_sysctl fix_sysctl \
+  "Set kernel.kexec_load_disabled = 1."
+set_param "HT-LNX-KERN-015" "kernel.kexec_load_disabled|eq|1"
+
+register_rule "HT-LNX-KERN-016" kernel medium safe \
+  "Minimum virtual memory map address is at least 65536" \
+  chk_sysctl fix_sysctl \
+  "Set vm.mmap_min_addr = 65536."
+set_param "HT-LNX-KERN-016" "vm.mmap_min_addr|ge|65536"

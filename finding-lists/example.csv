@@ -1,0 +1,16 @@
+# HardeningKitty-style finding list example. Load with --finding-list FILE.
+# Columns: ID,Category,Name,Method,MethodArgument,RecommendedValue,Operator,Severity,Risk,FixDescription
+# Operators: = (eq), >=, <=, in, subset. Risk: safe or risky.
+# Methods and MethodArgument formats:
+#   sysctl                  key
+#   kv                      file|key|separator (separator: eq, ws, bare; default eq)
+#   file_perm               path|mode|owner
+#   pkg_installed           package names separated by spaces
+#   pkg_absent              package names separated by spaces
+#   service                 unit|mode|optional  (mode: active, enabled_active, inactive, masked)
+#   sshd                    option
+ID,Category,Name,Method,MethodArgument,RecommendedValue,Operator,Severity,Risk,FixDescription
+FL-EX-001,Network,TCP SYN cookies are enabled,sysctl,net.ipv4.tcp_syncookies,1,=,High,safe,"Set net.ipv4.tcp_syncookies = 1."
+FL-EX-002,Accounts,Password maximum age is at most 90 days,kv,/etc/login.defs|PASS_MAX_DAYS|ws,90,<=,Medium,safe,"Set PASS_MAX_DAYS 90 in /etc/login.defs."
+FL-EX-003,Filesystem,/etc/shadow is 0640 root:shadow,file_perm,/etc/shadow|640|root:shadow,1,,High,safe,"Set /etc/shadow ownership to root:shadow and mode to 0640."
+FL-EX-004,Services,SSH service is enabled and running,service,ssh.service|enabled_active|1,,,Medium,safe,"Enable and start ssh.service."

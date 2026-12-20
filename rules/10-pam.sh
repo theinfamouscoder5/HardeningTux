@@ -68,3 +68,45 @@ register_rule "HT-LNX-PAM-012" pam high safe \
   "PAM does not allow null passwords" \
   chk_pam_nullok fix_pam_nullok \
   "Remove the nullok option from the pam_unix line in /etc/pam.d/common-auth."
+
+register_rule "HT-LNX-PAM-013" pam medium safe \
+  "PAM pam_unix password minimum length is at least 10" \
+  chk_pam_opt fix_pam_opt \
+  "Add or raise minlen=10 on the pam_unix password line in /etc/pam.d/common-password."
+set_param "HT-LNX-PAM-013" '/etc/pam.d/common-password|^[[:space:]]*password.*pam_unix\.so|minlen|ge|10'
+
+register_rule "HT-LNX-PAM-014" pam low safe \
+  "pwquality requires at least 3 changed characters (difok)" \
+  chk_kv fix_kv \
+  "Set difok = 3 in /etc/security/pwquality.conf."
+set_param "HT-LNX-PAM-014" "/etc/security/pwquality.conf|difok|ge|3|eq"
+
+register_rule "HT-LNX-PAM-015" pam low safe \
+  "pwquality checks the password against GECOS fields" \
+  chk_kv fix_kv \
+  "Set gecoscheck = 1 in /etc/security/pwquality.conf."
+set_param "HT-LNX-PAM-015" "/etc/security/pwquality.conf|gecoscheck|eq|1|eq"
+
+register_rule "HT-LNX-PAM-016" pam low safe \
+  "pwquality checks the password against a dictionary" \
+  chk_kv fix_kv \
+  "Set dictcheck = 1 in /etc/security/pwquality.conf."
+set_param "HT-LNX-PAM-016" "/etc/security/pwquality.conf|dictcheck|eq|1|eq"
+
+register_rule "HT-LNX-PAM-017" pam low safe \
+  "pwquality rejects passwords containing the user name" \
+  chk_kv fix_kv \
+  "Set usercheck = 1 in /etc/security/pwquality.conf."
+set_param "HT-LNX-PAM-017" "/etc/security/pwquality.conf|usercheck|eq|1|eq"
+
+register_rule "HT-LNX-PAM-018" pam low safe \
+  "pwquality enforcing mode is on" \
+  chk_kv fix_kv \
+  "Set enforcing = 1 in /etc/security/pwquality.conf."
+set_param "HT-LNX-PAM-018" "/etc/security/pwquality.conf|enforcing|eq|1|eq"
+
+register_rule "HT-LNX-PAM-019" pam medium safe \
+  "faillock root unlock time is 900 seconds or less" \
+  chk_kv fix_kv \
+  "Set root_unlock_time = 900 in /etc/security/faillock.conf."
+set_param "HT-LNX-PAM-019" "/etc/security/faillock.conf|root_unlock_time|between|1,900|eq|1"

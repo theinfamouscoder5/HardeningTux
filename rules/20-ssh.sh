@@ -97,3 +97,87 @@ register_rule "HT-LNX-SSH-016" ssh medium safe \
   chk_sshd fix_sshd \
   "Set PubkeyAuthentication yes."
 set_param "HT-LNX-SSH-016" "PubkeyAuthentication|eq|yes"
+
+register_rule "HT-LNX-SSH-017" ssh medium safe \
+  "SSH agent forwarding is disabled" \
+  chk_sshd fix_sshd \
+  "Set AllowAgentForwarding no."
+set_param "HT-LNX-SSH-017" "AllowAgentForwarding|eq|no"
+
+register_rule "HT-LNX-SSH-018" ssh medium safe \
+  "SSH stream local forwarding is disabled" \
+  chk_sshd fix_sshd \
+  "Set AllowStreamLocalForwarding no."
+set_param "HT-LNX-SSH-018" "AllowStreamLocalForwarding|eq|no"
+
+register_rule "HT-LNX-SSH-019" ssh medium safe \
+  "SSH does not forward remote ports (GatewayPorts)" \
+  chk_sshd fix_sshd \
+  "Set GatewayPorts no."
+set_param "HT-LNX-SSH-019" "GatewayPorts|eq|no"
+
+register_rule "HT-LNX-SSH-020" ssh low safe \
+  "SSH allows at most 10 sessions per connection" \
+  chk_sshd fix_sshd \
+  "Set MaxSessions 10."
+set_param "HT-LNX-SSH-020" "MaxSessions|le|10"
+
+register_rule "HT-LNX-SSH-021" ssh low safe \
+  "SSH logs at INFO level or more verbose" \
+  chk_sshd fix_sshd \
+  "Set LogLevel INFO."
+set_param "HT-LNX-SSH-021" "LogLevel|in|INFO,VERBOSE"
+
+register_rule "HT-LNX-SSH-022" ssh medium safe \
+  "SSH checks ownership and permissions of user files (StrictModes)" \
+  chk_sshd fix_sshd \
+  "Set StrictModes yes."
+set_param "HT-LNX-SSH-022" "StrictModes|eq|yes"
+
+register_rule "HT-LNX-SSH-023" ssh low safe \
+  "SSH does not resolve client host names (UseDNS)" \
+  chk_sshd fix_sshd \
+  "Set UseDNS no."
+set_param "HT-LNX-SSH-023" "UseDNS|eq|no"
+
+register_rule "HT-LNX-SSH-024" ssh low safe \
+  "SSH prints the last login time" \
+  chk_sshd fix_sshd \
+  "Set PrintLastLog yes."
+set_param "HT-LNX-SSH-024" "PrintLastLog|eq|yes"
+
+register_rule "HT-LNX-SSH-025" ssh medium safe \
+  "SSH compression is disabled" \
+  chk_sshd fix_sshd \
+  "Set Compression no."
+set_param "HT-LNX-SSH-025" "Compression|eq|no"
+
+register_rule "HT-LNX-SSH-026" ssh medium risky \
+  "SSH keyboard-interactive authentication is disabled" \
+  chk_sshd fix_sshd \
+  "Set KbdInteractiveAuthentication no. Make sure no login method depends on it."
+set_param "HT-LNX-SSH-026" "KbdInteractiveAuthentication|eq|no"
+
+register_rule "HT-LNX-SSH-027" ssh high safe \
+  "SSH uses only strong ciphers" \
+  chk_sshd fix_sshd \
+  "Set Ciphers to chacha20-poly1305 and AES-GCM/CTR algorithms."
+set_param "HT-LNX-SSH-027" "Ciphers|subset|chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr"
+
+register_rule "HT-LNX-SSH-028" ssh high safe \
+  "SSH uses only strong MAC algorithms" \
+  chk_sshd fix_sshd \
+  "Set MACs to encrypt-then-MAC and strong HMAC algorithms."
+set_param "HT-LNX-SSH-028" "MACs|subset|hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-512,hmac-sha2-256"
+
+register_rule "HT-LNX-SSH-029" ssh high safe \
+  "SSH uses only strong key exchange algorithms" \
+  chk_sshd fix_sshd \
+  "Set KexAlgorithms to Curve25519 and strong Diffie-Hellman groups."
+set_param "HT-LNX-SSH-029" "KexAlgorithms|subset|curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256"
+
+register_rule "HT-LNX-SSH-030" ssh low safe \
+  "SSH does not show the Debian/Ubuntu version banner" \
+  chk_sshd fix_sshd \
+  "Set DebianBanner no."
+set_param "HT-LNX-SSH-030" "DebianBanner|eq|no"

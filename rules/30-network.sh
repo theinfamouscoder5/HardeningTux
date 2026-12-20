@@ -121,3 +121,57 @@ register_rule "HT-LNX-NET-020" network medium safe \
   chk_sysctl fix_sysctl \
   "Set net.ipv6.conf.default.accept_source_route = 0."
 set_param "HT-LNX-NET-020" "net.ipv6.conf.default.accept_source_route|eq|0"
+
+register_rule "HT-LNX-NET-021" network medium safe \
+  "IPv4 forwarding for all interfaces is disabled" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv4.conf.all.forwarding = 0."
+set_param "HT-LNX-NET-021" "net.ipv4.conf.all.forwarding|eq|0"
+
+register_rule "HT-LNX-NET-022" network medium safe \
+  "IPv6 packet forwarding is disabled" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv6.conf.all.forwarding = 0."
+set_param "HT-LNX-NET-022" "net.ipv6.conf.all.forwarding|eq|0"
+
+register_rule "HT-LNX-NET-023" network low safe \
+  "ARP replies are limited to configured addresses (arp_ignore)" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv4.conf.all.arp_ignore = 1."
+set_param "HT-LNX-NET-023" "net.ipv4.conf.all.arp_ignore|eq|1"
+
+register_rule "HT-LNX-NET-024" network low safe \
+  "ARP announcements use the best local address (arp_announce)" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv4.conf.all.arp_announce = 2."
+set_param "HT-LNX-NET-024" "net.ipv4.conf.all.arp_announce|eq|2"
+
+register_rule "HT-LNX-NET-025" network low safe \
+  "TCP timestamps are disabled" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv4.tcp_timestamps = 0."
+set_param "HT-LNX-NET-025" "net.ipv4.tcp_timestamps|eq|0"
+
+register_rule "HT-LNX-NET-026" network low safe \
+  "Martian packets are logged for new interfaces" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv4.conf.default.log_martians = 1."
+set_param "HT-LNX-NET-026" "net.ipv4.conf.default.log_martians|eq|1"
+
+register_rule "HT-LNX-NET-027" network medium safe \
+  "IPv6 router advertisements are not accepted (all)" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv6.conf.all.accept_ra = 0."
+set_param "HT-LNX-NET-027" "net.ipv6.conf.all.accept_ra|eq|0"
+
+register_rule "HT-LNX-NET-028" network medium safe \
+  "IPv6 router advertisements are not accepted (default)" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv6.conf.default.accept_ra = 0."
+set_param "HT-LNX-NET-028" "net.ipv6.conf.default.accept_ra|eq|0"
+
+register_rule "HT-LNX-NET-029" network low safe \
+  "IPv6 temporary addresses use the privacy preference" \
+  chk_sysctl fix_sysctl \
+  "Set net.ipv6.conf.all.use_tempaddr = 2."
+set_param "HT-LNX-NET-029" "net.ipv6.conf.all.use_tempaddr|eq|2"
